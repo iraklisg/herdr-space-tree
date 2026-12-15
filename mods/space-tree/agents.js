@@ -311,7 +311,9 @@ export class AgentList {
     };
     const helpers = new Map(list.map(a => [a.address, tree(a.address)]));
     const nested = new Set([...helpers.values()].flatMap(ks => ks.map(k => k.terminal.address)));
-    const status = a => [a.status, ...helpers.get(a.address).map(k => k.status === "done" ? "idle" : k.status)]
+    // Running Claude Code subagents count as working: a background one can outlive its agent's turn.
+    const status = a => [a.status, ...helpers.get(a.address).map(k => k.status === "done" ? "idle" : k.status),
+      ...(this.claude?.of(a.address) ?? []).map(() => "working")]
       .reduce((top, next) => urgency(next) > urgency(top) ? next : top, null);
     return { list, listed, helpers, nested, status };
   }
@@ -399,11 +401,15 @@ export class AgentList {
       const choices = helperChoices();
       return [header, ...(open ? members.flatMap(({ agent: a }) => {
         const kids = helpers.get(a.address);
+        const subs = this.claude?.of(a.address) ?? [];
         const forced = kids.some(k => k.status === "blocked");
-        // Until the person chooses, the layout's option decides; a helper that needs you always shows.
+        // Until the person chooses, the default decides; a helper that needs you always shows.
         const folded = (choices[a.address] ?? subagentsFoldedByDefault()) && !forced;
-        return [this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced),
-          ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];
+        const members = [...subs.map(() => ({ status: "working" })), ...kids];
+        return [this.row(t, a, titles.get(a.address), members, now, byPriority, folded, forced),
+          ...(folded ? [] : [
+            ...subs.map(sub => this.subagentRow(t, a, sub, 0)),
+            ...kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority))])];
       }) : [])];
     });
   }
