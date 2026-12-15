@@ -12,6 +12,8 @@ agents, like the T3 Code and Orca sidebars: each space with its agents under it.
   urgent state among them ("Needs you", working, done).
 - The header counts the agents and the ones that need you. Its clock button
   shows a flat list, most urgent first; the layers button brings the tree back.
+- The chevrons button in the header folds every space at once, or unfolds them
+  all. Each space's chevron still works after it.
 - The bot button in the header folds or unfolds the subagents of every agent at
   once (Claude Code's own and helper terminals), and new agents start that way.
   Each agent's chevron still folds its own. A subagent that needs you always shows.

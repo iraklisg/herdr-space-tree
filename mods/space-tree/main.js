@@ -61,9 +61,21 @@ export default class SpaceTreeView extends View {
     return h_flex().h(30).flex_none().mt(1).mx(8).px(8).gap(2).items_center()
       .text_size(11.5).font_medium().text_color(t.dim)
       .child(div().flex_1().min_w(0).child(this.title(t)))
+      .when(this.view === "tree", el => el.child(this.spacesButton(t)))
       .child(this.subagentsButton(t))
       .child(this.button(t, "tree-view", VIEWS[other].icon, `Show ${VIEWS[other].label.toLowerCase()}`, switchView))
       .child(this.button(t, "tree-new-space", "plus", "New space", () => run("space.new")));
+  }
+
+  // Folds or unfolds every space at once; the icon says what a click does.
+  spacesButton(t) {
+    const folded = this.tree.allFolded();
+    return h_flex().id("tree-fold-spaces").size(26).flex_none().items_center().justify_center().rounded(7)
+      .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
+      .tooltip(folded ? "Unfold all spaces" : "Fold all spaces")
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { this.tree.foldAll(!folded); cx.notify(); })
+      .child(svg(`mods/space-tree/icons/chevrons-${folded ? "up-down" : "down-up"}.svg`).size(15).flex_none());
   }
 
   // Folds or unfolds every agent's subagents (Claude Code's and helper terminals) at once.

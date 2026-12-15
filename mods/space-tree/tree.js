@@ -16,20 +16,38 @@ export class SpaceTree {
     this.spaces = spaceList;
     this.agents = agentList;
     this.persist = persist;
+    this.foldable = new Set();
     try { this.folded = new Set(JSON.parse(localStorage.getItem("tree.folded") ?? "[]")); }
     catch { this.folded = new Set(); }
   }
 
+  save() {
+    if (this.persist) localStorage.setItem("tree.folded", JSON.stringify([...this.folded]));
+  }
+
   toggle(id, cx) {
     this.folded.has(id) ? this.folded.delete(id) : this.folded.add(id);
-    if (this.persist) localStorage.setItem("tree.folded", JSON.stringify([...this.folded]));
+    this.save();
     cx.notify();
+  }
+
+  // True when every space that can fold (it has agents or worktrees) is folded.
+  allFolded() {
+    return this.foldable.size > 0 && [...this.foldable].every(id => this.folded.has(id));
+  }
+
+  // Folds every space that can fold, or unfolds them all. Each space's chevron still works.
+  foldAll(fold) {
+    if (fold) for (const id of this.foldable) this.folded.add(id);
+    else this.folded.clear();
+    this.save();
   }
 
   // The rows, and agent.next / agent.prev in the order they show (folded ones too).
   rows(t, collapsed, sp) {
     const { bySpace, draw } = this.agents.forTree(t);
     const order = [];
+    const foldable = new Set();
     const of = id => bySpace.get(id) ?? [];
     const rows = this.spaces.rows(t, collapsed, sp, {
       folded: id => this.folded.has(id),
@@ -39,6 +57,7 @@ export class SpaceTree {
         if (!r.tree) for (const s of [r, ...worktrees]) order.push(...of(s.w.id).map(item => item.agent.address));
         const hidden = [...own, ...worktrees.flatMap(k => of(k.w.id))];
         if (!hidden.length && !worktrees.length) return null;
+        foldable.add(r.w.id);
         return this.fold(t, r.w.id, hidden);
       },
       below: r => of(r.w.id).flatMap(item => draw(item, r.tree ? UNDER_WORKTREE : UNDER_SPACE)),
@@ -47,6 +66,8 @@ export class SpaceTree {
     const placed = new Set(order);
     for (const items of bySpace.values()) for (const { agent } of items) if (!placed.has(agent.address)) order.push(agent.address);
     setAgentOrder(order);
+    // Spaces under a folded repo space aren't drawn: they keep their last state.
+    if (!collapsed) this.foldable = new Set([...foldable, ...[...(this.foldable ?? [])].filter(id => this.folded.has(id) && !foldable.has(id) && sp.some(s => s.id === id))]);
     return rows;
   }
 
