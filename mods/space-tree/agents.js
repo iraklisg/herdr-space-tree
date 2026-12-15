@@ -1,6 +1,6 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
+import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions, openOverlay } from "herdr";
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 export const urgency = status => rank[status] ?? 0;
@@ -77,6 +77,13 @@ function helperChoices() {
 }
 const saveHelperChoices = choices => localStorage.setItem("helpers.folded", JSON.stringify(choices));
 
+// How a new agent's subagents start: the header button's last choice, else the layout's
+// "Helpers" option.
+export function subagentsFoldedByDefault() {
+  const own = localStorage.getItem("helpers.default");
+  return own === null ? layoutOptions().helpers === "folded" : own === "folded";
+}
+
 export class AgentList {
   constructor(cx, persist) {
     this.persist = persist;
@@ -90,6 +97,16 @@ export class AgentList {
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
 
     if (persist) cx.timer.every(30000, cx => { if (window()?.visible && agents().length) cx.notify(); });
+  }
+
+  // Folds (or unfolds) every agent's subagents, and makes it the default for new agents.
+  // Each agent's own chevron still works after this.
+  foldAll(fold) {
+    if (!this.persist) return;
+    const choices = helperChoices();
+    for (const a of agents()) choices[a.address] = fold;
+    saveHelperChoices(choices);
+    localStorage.setItem("helpers.default", fold ? "folded" : "show");
   }
 
   restorePins(all) {
@@ -234,6 +251,23 @@ export class AgentList {
       .child(mark(t, a.status, byPriority && !a.pinned));
   }
 
+  // A Claude Code subagent: click for its thread, over the tab like Herdr's peek.
+  subagentRow(t, a, sub, indent) {
+    const pic = appIcon(a.program, 14, t);
+    const thread = { file: sub.file, meta: sub.meta, description: sub.description, type: sub.type };
+    return h_flex().id(`subagent-${a.address}-${sub.id}`).h(26).pl(28 + indent).pr(8).rounded(7).flex_none().items_center()
+      .hover(s => s.bg(t.hover)).cursor_pointer()
+      .tooltip(sub.type ? `${sub.description} · ${sub.type}` : sub.description)
+      .on_click(() => openOverlay({ mod: "space-tree", kind: "dialog", width: 0.7, height: 0.85, props: { thread } }))
+      .child(div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
+        .border_l(1.5).border_color(t.input).border_b(1.5).rounded_bl(6))
+      .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
+      .child(h_flex().flex_1().min_w(0).gap(5).items_center()
+        .child(div().flex_initial().min_w(0).truncate().text_color(t.muted).child(sub.description))
+        .when(Boolean(sub.type) && sub.type !== sub.description, el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(sub.type))))
+      .child(mark(t, "working"));
+  }
+
   subRow(t, parent, { terminal: k, status, lines }, shown, listed, byPriority, indent = 0) {
     const pic = appIcon(k.program, 14, t);
     return h_flex().id(`helper-${parent}-${k.address}`).h(26).pl(28 + indent).pr(8).rounded(7).flex_none().items_center()
@@ -297,12 +331,17 @@ export class AgentList {
       if (!bySpace.has(a.space)) bySpace.set(a.space, []);
       bySpace.get(a.space).push({ agent: a, state: status(a) });
     }
+    // Claude Code's own subagents first (only running ones), then helper terminals.
     const draw = ({ agent: a }, indent) => {
       const kids = helpers.get(a.address);
+      const subs = this.claude?.of(a.address) ?? [];
       const forced = kids.some(k => k.status === "blocked");
-      const folded = (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced;
-      return [this.row(t, a, titles.get(a.address), kids, now, false, folded, forced, indent),
-        ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, false, indent)))];
+      const folded = (choices[a.address] ?? subagentsFoldedByDefault()) && !forced;
+      const members = [...subs.map(() => ({ status: "working" })), ...kids];
+      return [this.row(t, a, titles.get(a.address), members, now, false, folded, forced, indent),
+        ...(folded ? [] : [
+          ...subs.map(sub => this.subagentRow(t, a, sub, indent)),
+          ...kids.map(k => this.subRow(t, a.address, k, shown, listed, false, indent))])];
     };
     return { bySpace, draw };
   }
@@ -362,7 +401,7 @@ export class AgentList {
         const kids = helpers.get(a.address);
         const forced = kids.some(k => k.status === "blocked");
         // Until the person chooses, the layout's option decides; a helper that needs you always shows.
-        const folded = (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced;
+        const folded = (choices[a.address] ?? subagentsFoldedByDefault()) && !forced;
         return [this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced),
           ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];
       }) : [])];

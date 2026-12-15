@@ -12,10 +12,22 @@ agents, like the T3 Code and Orca sidebars: each space with its agents under it.
   urgent state among them ("Needs you", working, done).
 - The header counts the agents and the ones that need you. Its clock button
   shows a flat list, most urgent first; the layers button brings the tree back.
+- The bot button in the header folds or unfolds the subagents of every agent at
+  once (Claude Code's own and helper terminals), and new agents start that way.
+  Each agent's chevron still folds its own. A subagent that needs you always shows.
 - `agent.next` and `agent.prev` go through the agents in the tree's order.
 
-Claude Code's own subagents (the Agent tool) run inside its process, not in a
-terminal, so Herdr does not see them and they are not in the list.
+- Claude Code's own subagents (its Agent tool) sit under their agent while they
+  run, with their description and type. Click one to read its thread over the
+  tab: the prompt, the replies and each tool call (click a call for its result).
+  It updates while the subagent works. "Keep as tab" opens it in a tab.
+
+Claude Code's subagents run inside its process, not in terminals, so Herdr does
+not see them. The mod reads Claude Code's own files: `~/.claude/sessions/<pid>.json`
+and `~/.claude/projects/<folder>/<session>/subagents/`. These are not a documented
+format, so a Claude Code update can break the subagent rows and threads (the rest
+of the tree keeps working). It works for agents on this computer only. It polls
+every 2 seconds, and only while a Claude Code agent works or has subagents running.
 
 ## Install
 

@@ -3,3 +3,6 @@ Space Tree for Herdr
 This product includes code derived from the "sheet-side" mod shipped with
 Herdr (herdr-app 0.1.21), licensed under the Apache License, Version 2.0.
 https://herdr.dev
+
+The icon in mods/space-tree/icons/ is from Lucide (https://lucide.dev),
+licensed under the ISC License. See mods/space-tree/icons/LICENSE-Lucide.txt.

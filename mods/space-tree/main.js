@@ -2,13 +2,15 @@
 // spaces under their repo's, helpers under their agent. A header button switches to a
 // flat list, most urgent first. Adapted from Herdr's sheet-side (spaces and agents parts).
 
-import { View, div } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { agents, checking, layout, props, run, spaces, theme } from "herdr";
-import { AgentList } from "./agents.js";
+import { AgentList, subagentsFoldedByDefault } from "./agents.js";
 import { SidebarMenu, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
 import { SpaceTree } from "./tree.js";
+import { ClaudeSubagents } from "./claude.js";
+import { ThreadView } from "./thread.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, toggleSidebar } from "./sidebar.js";
 
 const VIEWS = {
@@ -20,10 +22,13 @@ export default class SpaceTreeView extends View {
   init(_props, cx) {
     const options = props();
     if (options?.menu) { this.menu = new SidebarMenu(options, cx); return; }
+    // A Claude Code subagent's thread: over the tab (an overlay) or as a tab's pane.
+    if (options?.thread) { this.thread = new ThreadView(options.thread, options.overlay ?? null, cx); return; }
     this.persist = !checking();
     this.spaces = new SpaceList(cx, this.persist);
     this.agents = new AgentList(cx, this.persist);
     this.agents.priority = true; // the flat view; the tree draws its own groups
+    if (this.persist) this.agents.claude = new ClaudeSubagents(cx);
     this.tree = new SpaceTree(this.spaces, this.agents, this.persist);
     this.scroll = ScrollHandle.new();
     this.view = localStorage.getItem("tree.view") === "priority" ? "priority" : "tree";
@@ -56,8 +61,23 @@ export default class SpaceTreeView extends View {
     return h_flex().h(30).flex_none().mt(1).mx(8).px(8).gap(2).items_center()
       .text_size(11.5).font_medium().text_color(t.dim)
       .child(div().flex_1().min_w(0).child(this.title(t)))
+      .child(this.subagentsButton(t))
       .child(this.button(t, "tree-view", VIEWS[other].icon, `Show ${VIEWS[other].label.toLowerCase()}`, switchView))
       .child(this.button(t, "tree-new-space", "plus", "New space", () => run("space.new")));
+  }
+
+  // Folds or unfolds every agent's subagents (Claude Code's and helper terminals) at once.
+  // Lit while they show.
+  subagentsButton(t) {
+    const folded = subagentsFoldedByDefault();
+    return h_flex().id("tree-subagents").size(26).flex_none().items_center().justify_center().rounded(7)
+      .when(!folded, el => el.bg(t.selected).text_color(t.foreground))
+      .when(folded, el => el.text_color(t.dim))
+      .hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
+      .tooltip(folded ? "Unfold all subagents" : "Fold all subagents")
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { this.agents.foldAll(!folded); cx.notify(); })
+      .child(svg("mods/space-tree/icons/bot.svg").size(15).flex_none());
   }
 
   revealSpace() {
@@ -73,6 +93,7 @@ export default class SpaceTreeView extends View {
   render() {
     const t = theme();
     if (this.menu) return this.menu.render(t);
+    if (this.thread) return this.thread.render(t);
     const node = findNode(layout(), SIDEBAR.id);
     const narrow = !expanded(node?.size?.px ?? DEFAULT_SIDEBAR_WIDTH);
     const allSpaces = spaces();
