@@ -202,6 +202,10 @@ export class AgentList {
     if (this.persist) localStorage.setItem("agents.changed", JSON.stringify(this.changed));
   }
 
+  agentMenu(a) {
+    openOverlay({ mod: "space-tree", kind: "popup", width: 216, height: 41, props: { menu: "agent", address: a.address, pane: a.pane } });
+  }
+
   // `indent` (px) puts the row in the space tree: its space goes without saying there.
   row(t, a, { label, detail }, members, now, byPriority, folded, forced, indent = null) {
     const toggle = (_e, cx) => {
@@ -225,6 +229,7 @@ export class AgentList {
         cx.notify();
       })
       .on_click(() => run("pane.focus", { pane: a.pane }))
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.agentMenu(a); })
       .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
         .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
       .child(h_flex().flex_1().min_w(0).items_center().gap(5)
@@ -366,6 +371,7 @@ export class AgentList {
     if (rail) return ordered.map(({ agent: a }, i) => h_flex().flex_none().justify_center().child(h_flex().id(`agent-${a.address}`).w(36).h(26).px(1).gap(3)
       .rounded(6).flex_none().items_center().when(a.focused, el => el.bg(t.selected)).hover(s => s.bg(t.hover))
       .tooltip(`${a.space_name} · ${a.tab_name}`).on_click(() => run("pane.focus", { pane: a.pane }))
+      .on_mouse_down("right", () => this.agentMenu(a))
       .child(h_flex().flex_1().min_w(0).justify_end().child(appIcon(a.program, 15, t) ?? div().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1))))
       .child(mark(t, a.status, true))));
 

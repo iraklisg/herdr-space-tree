@@ -23,6 +23,7 @@ so you always see which space runs which agent.
     updates while the subagent works. **Keep as tab** opens it in a tab.
 - Click a space to switch to it, and an agent to focus it. Drag a space to move it.
   Right-click a space for its menu (rename, color, worktrees, close).
+  Right-click an agent, in the tree or the flat list, to close it.
 - The chevron at the end of a space folds it. A folded repo space hides its
   worktrees too. Folded, it shows how many agents it hides and the most urgent
   state among them (needs you, done, working).
