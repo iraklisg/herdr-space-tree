@@ -1,55 +1,130 @@
 # Space Tree for Herdr
 
 One sidebar list for the [Herdr](https://herdr.dev) desktop app's spaces and
-agents, like the T3 Code and Orca sidebars: each space with its agents under it.
+agents, like the T3 Code and Orca sidebars: each space with its agents under it,
+so you always see which space runs which agent.
+
+```
+● my-app                                  ⌄
+    Fix the login bug                 3m  ◌
+      └ Research the auth flow  Explore   ◌
+    ⎇ feature-x                           ⌄
+        Claude Code                  <1m  ○
+● docs                         ↓3    1 ● ›
+```
 
 - Each space shows its agents under it. A worktree space sits under its repo's
   space, and its agents sit under the worktree.
-- An agent's helpers (terminals started from it with `hc run`) sit under the agent.
+- An agent's subagents sit under the agent:
+  - helper terminals it started with `hc run`, and
+  - Claude Code's own subagents (its Agent tool), while they run, with their
+    description and type. Click one to read its thread over the tab: the
+    prompt, the replies and each tool call (click a call for its result). It
+    updates while the subagent works. **Keep as tab** opens it in a tab.
 - Click a space to switch to it, and an agent to focus it. Drag a space to move it.
+  Right-click a space for its menu (rename, color, worktrees, close).
 - The chevron at the end of a space folds it. A folded repo space hides its
-  worktrees too. Folded, it shows how many agents it hides and the most
-  urgent state among them ("Needs you", working, done).
-- The header counts the agents and the ones that need you. Its clock button
-  shows a flat list, most urgent first; the layers button brings the tree back.
-- The chevrons button in the header folds every space at once, or unfolds them
-  all. Each space's chevron still works after it.
-- The bot button in the header folds or unfolds the subagents of every agent at
-  once (Claude Code's own and helper terminals), and new agents start that way.
-  Each agent's chevron still folds its own. A subagent that needs you always shows.
+  worktrees too. Folded, it shows how many agents it hides and the most urgent
+  state among them (needs you, done, working).
+- The header counts the agents and the ones that need you. Its buttons:
+  - **Chevrons**: fold every space at once, or unfold them all.
+  - **Bot**: fold or unfold the subagents of every agent at once. New agents
+    start that way. Each agent's own chevron still works, and a subagent that
+    needs you always shows.
+  - **Clock**: a flat list of agents, most urgent first. **Layers** brings the
+    tree back.
+  - **+**: a new space.
 - `agent.next` and `agent.prev` go through the agents in the tree's order.
-
-- Claude Code's own subagents (its Agent tool) sit under their agent while they
-  run, with their description and type. Click one to read its thread over the
-  tab: the prompt, the replies and each tool call (click a call for its result).
-  It updates while the subagent works. "Keep as tab" opens it in a tab.
-
-Claude Code's subagents run inside its process, not in terminals, so Herdr does
-not see them. The mod reads Claude Code's own files: `~/.claude/sessions/<pid>.json`
-and `~/.claude/projects/<folder>/<session>/subagents/`. These are not a documented
-format, so a Claude Code update can break the subagent rows and threads (the rest
-of the tree keeps working). It works for agents on this computer only. It polls
-every 2 seconds, and only while a Claude Code agent works or has subagents running.
 
 ## Install
 
-For Linux and macOS. It is not tested on Windows.
+For Linux and macOS. It is tested on Linux only, with Herdr 0.1.21.
 
-Copy `mods/space-tree/` into `~/.config/herdr-app/mods/` and run
-`herdr-app check ~/.config/herdr-app/mods/space-tree`.
+Installing is two steps: copy the mod, then put it in a layout of your own.
+Herdr's shipped `main` layout can't change its structure, so the mod needs a
+cloned layout. Do both steps on each computer where you run the Herdr window.
 
-Then use it in place of the sidebar's Spaces and Agents lists. Clone the layout
-you use (`herdr-app do layout.clone '{"name":"main","as":"my-main"}'`), and in
-`layouts/my-main.json` replace the `sidebar-lists` column (the `spaces` and
-`agents` blocks) with:
+### The easy way
 
-```json
-{ "id": "sidebar-tree", "type": "block", "size": { "weight": 1 }, "min": 90,
-  "content": { "mod": "space-tree", "props": { "part": "tree" } } }
+Give your agent in Herdr this link and ask it to add the mod and use it in
+place of the sidebar's Spaces and Agents lists:
+
+```
+https://github.com/iraklisg/herdr-space-tree
 ```
 
-The sidebar's top and footer stay Herdr's `sheet-side`. The mod uses the icons
-of Herdr's `workspace-chrome` mod.
+### By hand
 
-A cloned layout does not get Herdr's later changes to the original layout, and
-this mod does not get Herdr's later changes to `sheet-side`.
+1. Copy the mod and check it:
+
+   ```sh
+   git clone https://github.com/iraklisg/herdr-space-tree
+   cp -r herdr-space-tree/mods/space-tree ~/.config/herdr-app/mods/
+   herdr-app check ~/.config/herdr-app/mods/space-tree
+   ```
+
+   The mod has `"place": "none"`, so nothing changes in the window yet.
+
+2. If you don't have your own layout yet, clone the one you use:
+
+   ```sh
+   herdr-app do layout.clone '{"name":"main","as":"my-main"}'
+   ```
+
+   This makes `~/.config/herdr-app/layouts/my-main.json` and shows it.
+
+3. In `layouts/my-main.json`, find the `sidebar-lists` column. It holds two
+   blocks, `spaces` and `agents`, both with the `sheet-side` mod. Replace the
+   whole column with this one block:
+
+   ```json
+   {
+     "id": "sidebar-tree",
+     "type": "block",
+     "size": { "weight": 1 },
+     "min": 90,
+     "content": { "mod": "space-tree", "props": { "part": "tree" } }
+   }
+   ```
+
+   Herdr reloads the layout when you save. If it can't read the file, it keeps
+   the last good layout and writes why to `~/.config/herdr-app/layout.error`.
+
+4. Run `herdr-app status` and look for errors.
+
+The sidebar's top (search) and footer (machines, settings) stay Herdr's
+`sheet-side`. If something goes wrong, `ctrl-alt-shift-escape` always brings
+back Herdr's default layout.
+
+### Notes
+
+- A cloned layout does not get Herdr's later changes to the original layout,
+  and this mod does not get Herdr's later changes to `sheet-side`.
+- If `my-main.json` is a symlink (from a dotfiles repo, for example), Herdr
+  may not see your edit. Run `touch -h ~/.config/herdr-app/layouts/my-main.json`
+  after you save.
+- The mod uses the icons of Herdr's shipped `workspace-chrome` mod.
+- To update, pull the repo and copy `mods/space-tree` again.
+
+## Claude Code's subagents
+
+Claude Code's subagents run inside its process, not in terminals, so Herdr does
+not see them. The mod reads Claude Code's own files instead:
+`~/.claude/sessions/<pid>.json` (which session a process runs) and
+`~/.claude/projects/<folder>/<session>/subagents/` (each subagent's meta file and
+thread). It runs `hc get` and `pgrep` to find a terminal's Claude Code process.
+
+- These files are not a documented format. A Claude Code update can break the
+  subagent rows and threads. The rest of the tree keeps working.
+- It works for agents on this computer only, not on machines added with
+  `hc machine add`.
+- It looks every 2 seconds, and only while a Claude Code agent works or has
+  subagents running.
+- Other agents (Codex, pi) keep their threads in other places, so their own
+  subagents don't show.
+
+## License
+
+Apache-2.0. The code comes from the `sheet-side` mod shipped with Herdr
+(Apache-2.0). The icons are from [Lucide](https://lucide.dev) (ISC): see
+[mods/space-tree/icons/LICENSE-Lucide.txt](mods/space-tree/icons/LICENSE-Lucide.txt).
