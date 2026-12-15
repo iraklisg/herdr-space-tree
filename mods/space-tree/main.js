@@ -9,6 +9,7 @@ import { AgentList, subagentsFoldedByDefault } from "./agents.js";
 import { SidebarMenu, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
 import { SpaceTree } from "./tree.js";
+import { foldAllGroups } from "./groups.js";
 import { ClaudeSubagents } from "./claude.js";
 import { ThreadView } from "./thread.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, toggleSidebar } from "./sidebar.js";
@@ -67,14 +68,19 @@ export default class SpaceTreeView extends View {
       .child(this.button(t, "tree-new-space", "plus", "New space", () => run("space.new")));
   }
 
-  // Folds or unfolds every space at once; the icon says what a click does.
+  // Folds or unfolds every space at once; the icon says what a click does. Unfolding opens
+  // the groups too, so that everything shows. Folding leaves them as they are.
   spacesButton(t) {
     const folded = this.tree.allFolded();
     return h_flex().id("tree-fold-spaces").size(26).flex_none().items_center().justify_center().rounded(7)
       .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
       .tooltip(folded ? "Unfold all spaces" : "Fold all spaces")
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => { this.tree.foldAll(!folded); cx.notify(); })
+      .on_click((_e, cx) => {
+        this.tree.foldAll(!folded);
+        if (folded) foldAllGroups(false);
+        cx.notify();
+      })
       .child(svg(`mods/space-tree/icons/chevrons-${folded ? "up-down" : "down-up"}.svg`).size(15).flex_none());
   }
 

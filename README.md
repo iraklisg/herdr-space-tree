@@ -24,11 +24,19 @@ so you always see which space runs which agent.
 - Click a space to switch to it, and an agent to focus it. Drag a space to move it.
   Right-click a space for its menu (rename, color, worktrees, close).
   Right-click an agent, in the tree or the flat list, to close it.
+- Spaces can sit in groups: a header that folds, with its spaces under it.
+  Right-click a space and pick **Group** to put it in a group, a new one or
+  none. Drop a space on a space in a group to add it there. Right-click a
+  group's header to rename it, remove it (its spaces stay), or fold or unfold
+  all groups. Spaces in no group come first. A group holds the spaces of one
+  machine. Groups are kept on this computer (Herdr's shared state) by space id,
+  so they outlast a restart.
 - The chevron at the end of a space folds it. A folded repo space hides its
   worktrees too. Folded, it shows how many agents it hides and the most urgent
   state among them (needs you, done, working).
 - The header counts the agents and the ones that need you. Its buttons:
-  - **Chevrons**: fold every space at once, or unfold them all.
+  - **Chevrons**: fold every space at once, or unfold them all. Unfolding
+    opens the groups too. Folding leaves them as they are.
   - **Bot**: fold or unfold the subagents of every agent at once. New agents
     start that way. Each agent's own chevron still works, and a subagent that
     needs you always shows.

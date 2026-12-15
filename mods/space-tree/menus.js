@@ -1,7 +1,8 @@
 import { div, svg } from "gpui-kit";
-import { h_flex, v_flex, ScrollHandle } from "gpui-base";
+import { h_flex, v_flex, ScrollHandle, InputState, Input } from "gpui-base";
 import { closeOverlay, exec, keys, machines, openOverlay, panes, props, run, setShared, shared, spaces, window } from "herdr";
 import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place } from "./spaces.js";
+import { foldAllGroups, groupOf, groupsOn, joinGroup, newGroup, readGroups, renameGroup, ungroup } from "./groups.js";
 
 export function formatShortcut(keys, mac) {
   const labels = mac
@@ -50,8 +51,9 @@ export function formatShortcut(keys, mac) {
   }).join(", ");
 }
 
+// A Herdr icon by name, or this mod's own by its path ("mods/space-tree/icons/bot.svg").
 export function icon(name, size) {
-  return svg(`mods/workspace-chrome/${name}.svg`).size(size).flex_none();
+  return svg(name.includes("/") ? name : `mods/workspace-chrome/${name}.svg`).size(size).flex_none();
 }
 
 export class SidebarMenu {
@@ -61,7 +63,8 @@ export class SidebarMenu {
     this.colors = false;
     this.focus = cx.focus_handle();
     this.focus.focus();
-    if (options.menu === "agent") return;
+    if (options.menu === "agent" || options.menu === "group") return;
+    if (options.menu === "space") this.scroll = ScrollHandle.new();
     if (options.menu !== "space") {
       this.scroll = ScrollHandle.new();
       cx.spawn(async cx => {
@@ -127,8 +130,51 @@ export class SidebarMenu {
       ...(this.git ? [worktree("New worktree", "new"), worktree("Open worktree", "open")] : []),
       ...(this.git === "linked" ? [worktree("Remove worktree", "remove")] : []),
       { label: "Color", icon: "circle-check", action: () => { this.colors = !this.colors; this.colorAt = -1; } },
+      { label: "Group", icon: "folder", open: Boolean(this.groups), action: () => { this.groups = !this.groups; } },
+      ...(this.groups ? this.groupChoices(id) : []),
       { ...command("Close", "x", "space.close"), separated: true },
     ];
+  }
+
+  // Under "Group": the groups of the space's machine, a new one, and out of its group.
+  groupChoices(id) {
+    const space = spaces().find(s => s.id === id);
+    const current = groupOf(id)?.id ?? null;
+    const close = () => closeOverlay(props().overlay);
+    return [
+      ...groupsOn(space?.machine).map(g => ({ label: g.name, icon: "folder", indent: true, checked: g.id === current,
+        action: () => { close(); joinGroup(id, g.id); } })),
+      { label: "New group…", icon: "folder-plus", indent: true,
+        action: () => this.ask("", name => newGroup(name, space?.machine, id)) },
+      ...(current ? [{ label: "No group", icon: "minus", indent: true, action: () => { close(); joinGroup(id, null); } }] : []),
+    ];
+  }
+
+  groupItems() {
+    const { group: id } = this.options;
+    const { list } = readGroups();
+    const group = list.find(g => g.id === id);
+    // One toggle, like the header's: it folds them all until every one is folded.
+    const folded = list.every(g => g.folded);
+    return [
+      { label: "Rename group", icon: "square-pen", action: () => this.ask(group?.name ?? "", name => renameGroup(id, name)) },
+      { label: "Remove group", icon: "x", action: () => { closeOverlay(props().overlay); ungroup(id); } },
+      { label: folded ? "Unfold all groups" : "Fold all groups", separated: true,
+        icon: `mods/space-tree/icons/chevrons-${folded ? "up-down" : "down-up"}.svg`,
+        action: () => { closeOverlay(props().overlay); foldAllGroups(!folded); } },
+    ];
+  }
+
+  // Asks for a group's name in the menu itself. Enter keeps it, Escape closes the menu.
+  ask(value, done) {
+    this.naming = InputState.new({ placeholder: "Group name", value });
+    this.naming.on("submit", () => {
+      const name = this.naming.value().trim();
+      if (!name) return;
+      done(name);
+      closeOverlay(props().overlay);
+    });
+    this.naming.focus();
   }
 
   agentItems() {
@@ -146,9 +192,22 @@ export class SidebarMenu {
     closeOverlay(props().overlay);
   }
 
+  nameField(t) {
+    return v_flex().id("sheet-side-menu").w_full().p(6).gap(6).bg(t.popover).text_size(12.8)
+      .on_key_down((e, cx) => {
+        if (e.key !== "escape") return;
+        closeOverlay(props().overlay);
+        cx.stop_propagation();
+      })
+      .child(Input.new(this.naming).h(30).text_size(12.8).text_color(t.foreground))
+      .child(div().px(2).text_size(11).text_color(t.dim).child("Enter to keep, Esc to cancel"));
+  }
+
   render(t) {
+    if (this.naming) return this.nameField(t);
     const menu = this.options.menu === "space" ? this.spaceItems()
-      : this.options.menu === "agent" ? this.agentItems() : this.machines();
+      : this.options.menu === "agent" ? this.agentItems()
+      : this.options.menu === "group" ? this.groupItems() : this.machines();
     const selected = shared("space.colors")?.[this.options.space] ?? DEFAULT_COLOR;
     return v_flex().id("sheet-side-menu").track_focus(this.focus).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
       .when(Boolean(this.scroll) && menu.length > 9, el => el.h(300).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll))
@@ -180,11 +239,13 @@ export class SidebarMenu {
             item.action();
             cx.notify();
           })
+          .when(Boolean(item.indent), el => el.pl(22))
           .child(icon(item.icon, 14).text_color(t.muted))
           .child(div().flex_1().truncate().child(item.label))
           .when(Boolean(item.hint), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(item.hint)))
           .when(item.checked, el => el.child(icon("check", 14)))
-          .when(color, el => el.child(icon(`chevron-${this.colors ? "down" : "right"}`, 11).text_color(t.dim)));
+          .when(color, el => el.child(icon(`chevron-${this.colors ? "down" : "right"}`, 11).text_color(t.dim)))
+          .when(item.open !== undefined, el => el.child(icon(`chevron-${item.open ? "down" : "right"}`, 11).text_color(t.dim)));
         if (item.separated) return [v_flex().flex_none().child(div().mx(7).my(4).h(1).bg(t.border)).child(row)];
         if (!color || !this.colors) return [row];
         return [row, h_flex().h(33).px(6).gap(3).items_center().children(PALETTE.map(([token, name], j) =>

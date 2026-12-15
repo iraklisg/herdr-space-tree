@@ -6,6 +6,8 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
+import { joinGroup, pruneGroups, readGroups, toggleGroup } from "./groups.js";
+import { mark, urgency } from "./agents.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -350,7 +352,33 @@ export class SpaceList {
   }
 
   menu(w) {
-    openOverlay({ mod: "space-tree", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
+    openOverlay({ mod: "space-tree", kind: "popup", width: 216, height: 300, props: { menu: "space", space: w.id } });
+  }
+
+  groupMenu(id) {
+    // Rename, remove, then fold or unfold all groups.
+    openOverlay({ mod: "space-tree", kind: "popup", width: 216, height: 10 + 31 * 3 + 9, props: { menu: "group", group: id } });
+  }
+
+  // A group's header, like the agents list's: its name and a chevron. Folded, it
+  // says how many spaces it hides and the most urgent state among them. Click folds it.
+  groupHeader(t, group, members) {
+    const folded = group.folded;
+    const spaces = members.filter(r => !r.tree);
+    const active = folded && members.some(r => r.w.active);
+    const top = members.reduce((top, r) => urgency(r.w.status) > urgency(top) ? r.w.status : top, null);
+    return h_flex().id(`group-${group.id}`).mt(4).h(26).flex_none().px(8).gap(7).items_center().rounded(7)
+      .text_size(11.5).text_color(active ? t.foreground : t.dim)
+      .when(active, el => el.bg(t.selected))
+      .cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground))
+      .on_click((_e, cx) => { toggleGroup(group.id); cx.notify(); })
+      .on_mouse_down("right", () => this.groupMenu(group.id))
+      .child(div().flex_1().font_medium().min_w(0).truncate().child(group.name))
+      // The same fold button as a space's (tree.js): folded, "3", the most urgent state, ›.
+      .child(h_flex().h(18).px(3).gap(3).flex_none().items_center().rounded(4).text_color(t.dim)
+        .when(folded, el => el.child(div().child(String(spaces.length))))
+        .when(folded && Boolean(top) && top !== "idle", el => el.child(mark(t, top, true)))
+        .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11)));
   }
 
   orderingDue(now, ms) {
@@ -376,14 +404,23 @@ export class SpaceList {
       if (!worktrees.has(r.g.repo)) worktrees.set(r.g.repo, []);
       worktrees.get(r.g.repo).push({ ...r, tree: true });
     }
+    // The spaces in no group come first, then each group's spaces together, the groups in the
+    // order of their first spaces. A worktree space follows its repo's.
+    const groups = readGroups();
+    const groupOf = r => {
+      const group = groups.list.find(g => g.id === groups.of[r.w.id]);
+      return group && (group.machine ?? null) === (r.w.machine ?? null) ? group.id : null;
+    };
+    const tops = list.filter(r => !nested(r)).map(r => ({ ...r, tree: false, group: groupOf(r) }));
+    const groupOrder = [...new Set(tops.map(r => r.group).filter(Boolean))];
+    const sequence = [...tops.filter(r => !r.group), ...groupOrder.flatMap(id => tops.filter(r => r.group === id))];
     const out = [];
     const placed = new Set(); // repos whose worktrees are listed (under the first of its spaces)
-    for (const r of list) {
-      if (nested(r)) continue;
-      out.push({ ...r, tree: false });
+    for (const r of sequence) {
+      out.push(r);
       if (!r.g || r.g.linked || placed.has(r.g.repo)) continue;
       placed.add(r.g.repo);
-      for (const k of worktrees.get(r.g.repo) ?? []) out.push(k);
+      for (const k of worktrees.get(r.g.repo) ?? []) out.push({ ...k, group: r.group });
     }
     // Simulate the batch so later indexes include earlier moves. An attempted
     // write can lose a sync conflict: allow the echo to settle before retrying.
@@ -416,17 +453,34 @@ export class SpaceList {
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
     const nest = !collapsed && tree;
     // Each row's elements, and where the active space's row lands among them.
+    // A group's header comes before its first space. A folded group hides its spaces.
+    const groups = readGroups().list;
     const flat = list => {
       const out = [];
-      let at = -1, parentFolded = false;
+      let at = -1, parentFolded = false, group = null, groupAt = -1;
       list.forEach((r, i) => {
+        if (!collapsed && r.group !== group) {
+          group = r.group;
+          if (group) {
+            const members = list.filter(k => k.group === group);
+            groupAt = out.length;
+            out.push(this.groupHeader(t, groups.find(g => g.id === group), members));
+          }
+        }
+        const groupFolded = !collapsed && Boolean(group) && groups.find(g => g.id === group)?.folded;
+        const worktrees = [];
+        if (!r.tree) for (let j = i + 1; j < list.length && list[j].tree; j++) worktrees.push(list[j]);
+        if (groupFolded) {
+          if (r.w.active && at < 0) at = groupAt;
+          // Its agents keep their place in agent.next's order.
+          if (nest && !r.tree) tree.tail(r, worktrees);
+          return;
+        }
         if (!r.tree) parentFolded = Boolean(nest) && tree.folded(r.w.id);
         else if (parentFolded) return;
         const fill = markFill(t, colors[r.w.id]);
         if (r.w.active && at < 0) at = out.length;
         if (!nest) { out.push(collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp)); return; }
-        const worktrees = [];
-        if (!r.tree) for (let j = i + 1; j < list.length && list[j].tree; j++) worktrees.push(list[j]);
         out.push(this.row(r, t, fill, fromIndex, sp, tree.tail(r, worktrees)));
         if (!tree.folded(r.w.id)) out.push(...tree.below(r));
       });
@@ -541,7 +595,7 @@ export class SpaceList {
       .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
   }
 
-  row({ w, i, g, tree }, t, fill, fromIndex, sp, tail = null) {
+  row({ w, i, g, tree, group }, t, fill, fromIndex, sp, tail = null) {
     const on = w.active;
     const emoji = EMOJI.exec(w.name)?.[0];
     const letters = lettersOn();
@@ -580,6 +634,8 @@ export class SpaceList {
         this.pressed = null;
         this.over = null;
         if (from !== null && over === w.id && from !== w.id) {
+          // Dropped on a space in a group: it joins that group. Elsewhere: it leaves its group.
+          if (!tree) joinGroup(from, group ?? null);
           const index = spaces().findIndex(s => s.id === w.id);
           if (index !== -1) run("space.move", { id: from, index: index + 1 });
         } else if (from === w.id) run("space.select", { id: w.id });
@@ -635,6 +691,7 @@ export class SpaceList {
         delete colors[id];
         changed = true;
       }
+      pruneGroups(ids);
     }
     const counts = new Map(PALETTE.map(([token]) => [token, 0]));
     for (const color of Object.values(colors)) if (counts.has(color)) counts.set(color, counts.get(color) + 1);
