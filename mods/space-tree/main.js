@@ -41,14 +41,15 @@ export default class SpaceTreeView extends View {
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(action).child(icon(glyph, 15));
   }
 
-  // "Spaces 12 · 2 need you": the window has no status row to count agents.
+  // "Spaces 12 · 2 need you" (or "Agents 3 · …"): the window has no status row to count agents.
   title(t) {
     const list = agents();
     const needs = list.filter(a => a.status === "blocked").length;
+    const [count, noun] = this.view === "tree" ? [spaces().length, "space"] : [list.length, "agent"];
     return h_flex().gap(6).items_center().min_w(0)
       .child(this.view === "tree" ? "Spaces" : "Agents")
-      .when(list.length > 0, el => el.child(div().text_color(t.dim).opacity(0.8)
-        .tooltip(`${list.length} ${list.length === 1 ? "agent" : "agents"}`).child(String(list.length))))
+      .when(count > 0, el => el.child(div().text_color(t.dim).opacity(0.8)
+        .tooltip(`${count} ${noun}${count === 1 ? "" : "s"}`).child(String(count))))
       .when(needs > 0, el => el.child(div().truncate().text_color(t.blocked).child(`${needs} ${needs === 1 ? "needs" : "need"} you`)));
   }
 
