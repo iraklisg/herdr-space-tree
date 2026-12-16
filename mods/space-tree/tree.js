@@ -6,10 +6,13 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { setAgentOrder } from "herdr";
 import { mark, urgency } from "./agents.js";
+import { lettersOn } from "./spaces.js";
 
-// Left indent (px) of an agent row under a space row, and under a worktree row.
-const UNDER_SPACE = 16;
-const UNDER_WORKTREE = 38;
+// Where a space's mark centers (px from the row's left) and how far a first child's line
+// reaches up towards it: the dot, or the letter. Worktrees sit a level under it.
+const root = () => lettersOn() ? { c0: 17, reach: 4 } : { c0: 15.5, reach: 6 };
+// How far a line reaches up towards a worktree row's branch icon.
+const UNDER_WORKTREE_REACH = 5;
 
 export class SpaceTree {
   constructor(spaceList, agentList, persist) {
@@ -60,7 +63,15 @@ export class SpaceTree {
         foldable.add(r.w.id);
         return this.fold(t, r.w.id, hidden);
       },
-      below: r => of(r.w.id).flatMap(item => draw(item, r.tree ? UNDER_WORKTREE : UNDER_SPACE)),
+      // A repo's agents come before its worktrees; a worktree's agents a level under it.
+      below: (r, more) => {
+        const items = of(r.w.id);
+        const lead = r.tree ? [more ? "│" : ""] : [];
+        const reach = r.tree ? UNDER_WORKTREE_REACH : root().reach;
+        return items.flatMap((item, i) => draw(item, { c0: root().c0, reach, first: i === 0,
+          lines: [...lead, i < items.length - 1 || (more && !r.tree) ? "├" : "└"] }));
+      },
+      place: (more, first) => ({ ...root(), first, lines: [more ? "├" : "└"] }),
     });
     // Agents whose space has no row yet (a space still loading) keep their place in the cycle.
     const placed = new Set(order);

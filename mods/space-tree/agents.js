@@ -42,6 +42,30 @@ function labelsFor(list) {
   return labels;
 }
 
+// Tree lines. A row `place.lines.length` levels under a root whose icon centers at `place.c0`:
+// level j's line runs under the icon centered at c0 + STEP * j. "│" passes by, "├" and "└" turn
+// to the row's icon; a first child's turn reaches up to its parent's icon.
+const STEP = 16;
+const LINE = 1.5;
+export const iconLeft = (place, size) => place.c0 + STEP * place.lines.length - size / 2;
+
+export function treeLines(t, place, h, size) {
+  const end = iconLeft(place, size) - 3;
+  const depth = place.lines.length - 1;
+  return place.lines.flatMap((line, j) => {
+    const x = place.c0 + STEP * j - LINE / 2;
+    const out = [];
+    if (line === "│" || line === "├") out.push(div().absolute().left(x).top(0).bottom(0).border_l(LINE).border_color(t.input));
+    if (line === "├" || line === "└") out.push(div().absolute().left(x).w(end - x).top(j === depth && place.first ? -place.reach : 0).bottom(h / 2)
+      .border_l(LINE).border_b(LINE).rounded_bl(6).border_color(t.input));
+    return out;
+  });
+}
+
+// Where an agent's subagents and helpers go: a level under it.
+const under = (place, last, branch, first) => ({ c0: place.c0, reach: 4, first,
+  lines: [...place.lines.slice(0, -1).concat(place.lines.length ? [last ? "" : "│"] : []), ...branch] });
+
 function age(ms) {
   const minutes = Math.floor(ms / 60000);
   if (minutes < 1) return "<1m";
@@ -206,8 +230,8 @@ export class AgentList {
     openOverlay({ mod: "space-tree", kind: "popup", width: 216, height: 41, props: { menu: "agent", address: a.address, pane: a.pane } });
   }
 
-  // `indent` (px) puts the row in the space tree: its space goes without saying there.
-  row(t, a, { label, detail }, members, now, byPriority, folded, forced, indent = null) {
+  // `place` puts the row in the space tree (see treeLines): its space goes without saying there.
+  row(t, a, { label, detail }, members, now, byPriority, folded, forced, place = null) {
     const toggle = (_e, cx) => {
       cx.stop_propagation();
       saveHelperChoices({ ...helperChoices(), [a.address]: !folded });
@@ -216,10 +240,11 @@ export class AgentList {
     const duration = age(now - this.changed[a.address].at);
     const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
     const pic = appIcon(a.program, 15, t);
-    const full = indent === null && (byPriority || a.pinned);
+    const full = place === null && (byPriority || a.pinned);
     const title = full ? a.space_name || label : detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
-    return h_flex().id(`agent-${a.address}`).h(indent === null ? 30 : 28).pl(8 + (indent ?? 0)).pr(8).gap(7).rounded(7).flex_none().items_center()
+    const h = place === null ? 30 : 28;
+    return h_flex().id(`agent-${a.address}`).relative().h(h).pl(place === null ? 8 : iconLeft(place, 15)).pr(8).gap(7).rounded(7).flex_none().items_center()
       .when(a.focused, el => el.bg(t.selected))
       .hover(s => s.bg(t.hover)).cursor_pointer()
       .tooltip([a.space_name, detail, machine].filter(Boolean).join(" · "))
@@ -230,6 +255,7 @@ export class AgentList {
       })
       .on_click(() => run("pane.focus", { pane: a.pane }))
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.agentMenu(a); })
+      .when(place !== null, el => el.children(treeLines(t, place, h, 15)))
       .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
         .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
       .child(h_flex().flex_1().min_w(0).items_center().gap(5)
@@ -257,15 +283,14 @@ export class AgentList {
   }
 
   // A Claude Code subagent: click for its thread, over the tab like Herdr's peek.
-  subagentRow(t, a, sub, indent) {
+  subagentRow(t, a, sub, place) {
     const pic = appIcon(a.program, 14, t);
     const thread = { file: sub.file, meta: sub.meta, description: sub.description, type: sub.type };
-    return h_flex().id(`subagent-${a.address}-${sub.id}`).h(26).pl(28 + indent).pr(8).rounded(7).flex_none().items_center()
+    return h_flex().id(`subagent-${a.address}-${sub.id}`).relative().h(26).pl(iconLeft(place, 14)).pr(8).rounded(7).flex_none().items_center()
       .hover(s => s.bg(t.hover)).cursor_pointer()
       .tooltip(sub.type ? `${sub.description} · ${sub.type}` : sub.description)
       .on_click(() => openOverlay({ mod: "space-tree", kind: "dialog", width: 0.7, height: 0.85, props: { thread } }))
-      .child(div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
-        .border_l(1.5).border_color(t.input).border_b(1.5).rounded_bl(6))
+      .children(treeLines(t, place, 26, 14))
       .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
       .child(h_flex().flex_1().min_w(0).gap(5).items_center()
         .child(div().flex_initial().min_w(0).truncate().text_color(t.muted).child(sub.description))
@@ -273,17 +298,27 @@ export class AgentList {
       .child(mark(t, "working"));
   }
 
-  subRow(t, parent, { terminal: k, status, lines }, shown, listed, byPriority, indent = 0) {
+  subRow(t, parent, { terminal: k, status }, place, shown, listed, byPriority) {
     const pic = appIcon(k.program, 14, t);
-    return h_flex().id(`helper-${parent}-${k.address}`).h(26).pl(28 + indent).pr(8).rounded(7).flex_none().items_center()
+    return h_flex().id(`helper-${parent}-${k.address}`).relative().h(26).pl(iconLeft(place, 14)).pr(8).rounded(7).flex_none().items_center()
       .when(k.address === shown, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
       .on_click(() => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))
-      .children(lines.map(line => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
-        .when(Boolean(line), el => el.border_l(1.5).border_color(t.input))
-        .when(line === "└" || line === "├", el => el.border_b(1.5).rounded_bl(6))))
+      .children(treeLines(t, place, 26, 14))
       .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
       .child(div().flex_1().min_w(0).truncate().text_color(k.address === shown ? t.foreground : t.muted).child(k.name || k.template || k.program?.name || k.address))
       .child(mark(t, status, byPriority));
+  }
+
+  // An agent's rows under it, at `place` (the agent's own): Claude Code's subagents (only
+  // running ones), then helper terminals.
+  members(t, a, subs, kids, place, shown, listed, byPriority) {
+    const last = place.lines.at(-1) !== "├";
+    return [
+      ...subs.map((sub, i) => this.subagentRow(t, a, sub,
+        under(place, last, [i === subs.length - 1 && !kids.length ? "└" : "├"], i === 0))),
+      ...kids.map(k => this.subRow(t, a.address, k,
+        under(place, last, k.lines, k.first && (k.lines.length > 1 || !subs.length)), shown, listed, byPriority)),
+    ];
   }
 
   // Agents with their pins applied, and each one's helpers (sub-agents, any depth).
@@ -311,7 +346,7 @@ export class AgentList {
       return members.flatMap((k, i) => {
         const last = i === members.length - 1;
         const status = listed.get(k.address) ?? (k.status === "error" ? "blocked" : k.status === "done" ? "idle" : k.status);
-        return [{ terminal: k, status, lines: [...lead, last ? "└" : "├"] }, ...tree(k.address, [...lead, last ? "" : "│"])];
+        return [{ terminal: k, status, lines: [...lead, last ? "└" : "├"], first: i === 0 }, ...tree(k.address, [...lead, last ? "" : "│"])];
       });
     };
     const helpers = new Map(list.map(a => [a.address, tree(a.address)]));
@@ -338,17 +373,15 @@ export class AgentList {
       if (!bySpace.has(a.space)) bySpace.set(a.space, []);
       bySpace.get(a.space).push({ agent: a, state: status(a) });
     }
-    // Claude Code's own subagents first (only running ones), then helper terminals.
-    const draw = ({ agent: a }, indent) => {
+    // `place`: where the agent's row sits under its space (see treeLines).
+    const draw = ({ agent: a }, place) => {
       const kids = helpers.get(a.address);
       const subs = this.claude?.of(a.address) ?? [];
       const forced = kids.some(k => k.status === "blocked");
       const folded = (choices[a.address] ?? subagentsFoldedByDefault()) && !forced;
       const members = [...subs.map(() => ({ status: "working" })), ...kids];
-      return [this.row(t, a, titles.get(a.address), members, now, false, folded, forced, indent),
-        ...(folded ? [] : [
-          ...subs.map(sub => this.subagentRow(t, a, sub, indent)),
-          ...kids.map(k => this.subRow(t, a.address, k, shown, listed, false, indent))])];
+      return [this.row(t, a, titles.get(a.address), members, now, false, folded, forced, place),
+        ...(folded ? [] : this.members(t, a, subs, kids, place, shown, listed, false))];
     };
     return { bySpace, draw };
   }
@@ -413,9 +446,7 @@ export class AgentList {
         const folded = (choices[a.address] ?? subagentsFoldedByDefault()) && !forced;
         const members = [...subs.map(() => ({ status: "working" })), ...kids];
         return [this.row(t, a, titles.get(a.address), members, now, byPriority, folded, forced),
-          ...(folded ? [] : [
-            ...subs.map(sub => this.subagentRow(t, a, sub, 0)),
-            ...kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority))])];
+          ...(folded ? [] : this.members(t, a, subs, kids, { c0: 15.5, lines: [] }, shown, listed, byPriority))];
       }) : [])];
     });
   }
