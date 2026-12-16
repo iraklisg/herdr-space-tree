@@ -368,7 +368,7 @@ export class SpaceList {
     const active = folded && members.some(r => r.w.active);
     const top = members.reduce((top, r) => urgency(r.w.status) > urgency(top) ? r.w.status : top, null);
     return h_flex().id(`group-${group.id}`).mt(4).h(26).flex_none().px(8).gap(7).items_center().rounded(7)
-      .text_size(11.5).text_color(active ? t.foreground : t.dim)
+      .text_size(11.5).text_color(active ? t.foreground : t.muted)
       .when(active, el => el.bg(t.selected))
       .cursor_pointer().hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_click((_e, cx) => { toggleGroup(group.id); cx.notify(); })
@@ -378,7 +378,7 @@ export class SpaceList {
       .child(h_flex().h(18).px(3).gap(3).flex_none().items_center().rounded(4).text_color(t.dim)
         .when(folded, el => el.child(div().child(String(spaces.length))))
         .when(folded && Boolean(top) && top !== "idle", el => el.child(mark(t, top, true)))
-        .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11)));
+        .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(13)));
   }
 
   orderingDue(now, ms) {
