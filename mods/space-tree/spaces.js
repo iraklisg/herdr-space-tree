@@ -40,7 +40,7 @@ const railCell = (el) => h_flex().flex_none().justify_center().child(el);
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // A repo's name from its git folder: the folder holding .git, a bare repo's own
 // name, or the folder holding a hidden bare repo (<project>/.bare).
-const repoName = (common) => {
+export const repoName = (common) => {
   if (common.endsWith("/.git")) return base(common.slice(0, -5));
   const own = base(common);
   return own === ".bare" ? base(common.slice(0, -own.length - 1)) : own.replace(/\.git$/, "");

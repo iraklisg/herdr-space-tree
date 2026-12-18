@@ -21,6 +21,11 @@ so you always see which space runs which agent.
     description and type. Click one to read its thread over the tab: the
     prompt, the replies and each tool call (click a call for its result). It
     updates while the subagent works. **Keep as tab** opens it in a tab.
+- A Claude Code agent that has `cd`'d into another git checkout than the one it
+  started in shows where on its row: the branch of another worktree of the same
+  repo (`⎇ fix-login`), or another repo and its branch (`⎇ docs · spike`; main and
+  master go without saying). The agent stays under its own space. Only a `cd`
+  counts: an agent that works through `git -C` or absolute paths shows nothing.
 - Click a space to switch to it, and an agent to focus it. Drag a space to move it.
   Right-click a space for its menu (rename, color, worktrees, close).
   Right-click an agent, in the tree or the flat list, to close it.

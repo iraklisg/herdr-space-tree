@@ -244,10 +244,16 @@ export class AgentList {
     const title = full ? a.space_name || label : detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     const h = place === null ? 30 : 28;
+    // Where it works, when it isn't the checkout it started in (see claude.js): the branch
+    // of another worktree, or another repo and its branch (main and master go without saying).
+    const away = this.claude?.elsewhere(a.address) ?? null;
+    const awayText = away && (away.repo
+      ? [away.repo, away.branch === "main" || away.branch === "master" ? "" : away.branch].filter(Boolean).join(" · ")
+      : away.branch);
     return h_flex().id(`agent-${a.address}`).relative().h(h).pl(place === null ? 8 : iconLeft(place, 15)).pr(8).gap(7).rounded(7).flex_none().items_center()
       .when(a.focused, el => el.bg(t.selected))
       .hover(s => s.bg(t.hover)).cursor_pointer()
-      .tooltip([a.space_name, detail, machine].filter(Boolean).join(" · "))
+      .tooltip([a.space_name, detail, machine, away && `works in ${away.path} (${away.branch})`].filter(Boolean).join(" · "))
       .on_hover((over, cx) => {
         if (over) this.hovered = a.address;
         else if (this.hovered === a.address) this.hovered = null;
@@ -260,7 +266,10 @@ export class AgentList {
         .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
       .child(h_flex().flex_1().min_w(0).items_center().gap(5)
         .child(div().min_w(0).max_w(full && detail ? 112 : 200).truncate().text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
-        .when(full && Boolean(detail), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${detail}`))))
+        .when(full && Boolean(detail), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${detail}`)))
+        .when(Boolean(away), el => el.child(h_flex().flex_initial().min_w(0).gap(3).items_center().text_size(11).text_color(t.dim)
+          .child(svg("mods/workspace-chrome/branch.svg").size(11).flex_none())
+          .child(div().min_w(0).truncate().child(awayText)))))
       .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
       .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
         .text_size(11.5).text_color(folded ? t[helperStatus] ?? t.dim : t.dim)
