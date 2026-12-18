@@ -448,7 +448,8 @@ export class SpaceList {
   // `tree` (optional) adds what sits under each space and folds it:
   //   tree.folded(id), tree.tail(r, worktrees) -> element after the name,
   //   tree.below(r, more) -> rows (`more`: more of its repo's worktrees follow),
-  //   tree.place(more, first) -> where a worktree row sits under its repo's (see treeLines).
+  //   tree.place(more, first) -> where a worktree row sits under its repo's (see treeLines),
+  //   tree.holds(r) -> a focused agent shows under it, so its row drops the highlight.
   // A folded repo space hides its worktrees too.
   grouped(t, collapsed, sp, ms, colors, tree) {
     const rows = this.ordered(sp, ms);
@@ -485,7 +486,7 @@ export class SpaceList {
         if (!nest) { out.push(collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp)); return; }
         const more = Boolean(list[i + 1]?.tree);
         const place = r.tree ? tree.place(more, !list[i - 1]?.tree && belowCount === 0) : null;
-        out.push(this.row(r, t, fill, fromIndex, sp, tree.tail(r, worktrees), place));
+        out.push(this.row(r, t, fill, fromIndex, sp, tree.tail(r, worktrees), place, tree.holds(r)));
         const below = tree.folded(r.w.id) ? [] : tree.below(r, more);
         belowCount = below.length;
         out.push(...below);
@@ -602,8 +603,9 @@ export class SpaceList {
   }
 
   // `place`: a worktree row's tree line to its repo's row (see treeLines).
-  row({ w, i, g, tree, group }, t, fill, fromIndex, sp, tail = null, place = null) {
-    const on = w.active;
+  // `held`: a focused agent under it has the highlight; the row keeps only its bright name.
+  row({ w, i, g, tree, group }, t, fill, fromIndex, sp, tail = null, place = null, held = false) {
+    const on = w.active && !held;
     const emoji = EMOJI.exec(w.name)?.[0];
     const letters = lettersOn();
     return v_flex()
@@ -658,7 +660,7 @@ export class SpaceList {
           .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
           .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
             .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
+          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(w.active ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
           .when(Boolean(tail), el => el.child(tail)),
       );

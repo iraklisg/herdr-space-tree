@@ -71,6 +71,8 @@ export class SpaceTree {
         return items.flatMap((item, i) => draw(item, { c0: root().c0, reach, first: i === 0,
           lines: [...lead, i < items.length - 1 || (more && !r.tree) ? "├" : "└"] }));
       },
+      // A focused agent drawn under the space carries the highlight, not the space's row.
+      holds: r => !this.folded.has(r.w.id) && of(r.w.id).some(item => item.agent.focused),
       place: (more, first) => ({ ...root(), first, lines: [more ? "├" : "└"] }),
     });
     // Agents whose space has no row yet (a space still loading) keep their place in the cycle.
