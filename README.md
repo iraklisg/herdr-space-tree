@@ -29,7 +29,8 @@ so you always see which space runs which agent.
 - Click a space to switch to it, and an agent to focus it. Drag a space to move it.
   Right-click a space for its menu (rename, color, worktrees, close).
   Right-click an agent, in the tree or the flat list, to close it.
-- Spaces can sit in groups: a header that folds, with its spaces under it.
+- Spaces can sit in groups: a card with a header that folds it, and its spaces
+  under the header.
   Right-click a space and pick **Group** to put it in a group, a new one or
   none. Drop a space on a space in a group to add it there. Right-click a
   group's header to rename it, remove it (its spaces stay), or fold or unfold
