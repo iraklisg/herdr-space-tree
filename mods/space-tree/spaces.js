@@ -6,6 +6,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
+import { cardHeader, cardSlice } from "./card.js";
 import { joinGroup, pruneGroups, readGroups, toggleGroup } from "./groups.js";
 import { iconLeft, mark, treeLines, urgency } from "./agents.js";
 
@@ -77,19 +78,6 @@ const luminance = hex => {
     .map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-
-// A group's card holds its header and rows. The list stays flat (scrolling and dragging
-// go by its children), so each child draws its own slice of the card. The negative margin
-// takes up the border and the rows' inset, keeping them in line with rows outside a group.
-// The header (the first slice) fills the card to its border. No shadow: each slice would
-// cast its own onto the next.
-const cardSlice = (t, child, first, last) => div().flex_none().mx(-4).bg(t.background)
-  .border_l(1).border_r(1).border_color(t.foreground + "24")
-  .when(first, el => el.mt(6).border_t(1).rounded_t(10))
-  .when(!first, el => el.px(3))
-  .when(last, el => el.border_b(1).rounded_b(10))
-  .when(first !== last, el => el.pb(3))
-  .child(child);
 
 const letterMark = (name, fill, size, text) => h_flex().size(size).flex_none().rounded(5).bg(fill)
   .items_center().justify_center().text_size(text).font_bold()
@@ -380,13 +368,8 @@ export class SpaceList {
     const folded = group.folded;
     const spaces = members.filter(r => !r.tree);
     const top = members.reduce((top, r) => urgency(r.w.status) > urgency(top) ? r.w.status : top, null);
-    return h_flex().id(`group-${group.id}`).h(28).flex_none().px(11).gap(7).items_center()
-      // The card's corners, inside its border. Folded, the header is the whole card.
-      .rounded_t(9).when(folded, el => el.rounded_b(9))
-      .text_size(11.5).text_color(t.foreground)
-      // Filled like Herdr's selected tab pill; one step darker under the pointer.
-      .bg(t.selected)
-      .cursor_pointer().hover(s => s.bg(t.border))
+    return cardHeader(t, h_flex().id(`group-${group.id}`), folded)
+      .text_color(t.foreground)
       .on_click((_e, cx) => { toggleGroup(group.id); cx.notify(); })
       .on_mouse_down("right", () => this.groupMenu(group.id))
       .child(div().flex_1().font_medium().min_w(0).truncate().child(group.name))

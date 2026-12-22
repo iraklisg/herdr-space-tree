@@ -1,6 +1,7 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions, openOverlay } from "herdr";
+import { cardHeader, cardSlice } from "./card.js";
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 export const urgency = status => rank[status] ?? 0;
@@ -431,10 +432,9 @@ export class AgentList {
       const idle = state === "idle";
       const open = idle ? this.idleOpen : !this.folded.has(id);
       const top = members.reduce((top, { agent }) => urgency(agent.status) > urgency(top) ? agent.status : top, null);
-      const header = h_flex().id(`agent-section-${id}`).mt(4).h(26).px(8).gap(7).flex_none().items_center().text_size(11.5)
-        .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().truncate().child(label))
+      const header = cardHeader(t, h_flex().id(`agent-section-${id}`), !open)
+        .text_color(idle ? t.foreground : t[state] ?? t.foreground).child(div().font_medium().truncate().child(label))
         .when(byPriority || !open, el => el.child(div().text_color(t.dim).child(String(members.length))))
-        .rounded(7).hover(s => s.bg(t.hover)).cursor_pointer()
         .on_click((_e, cx) => {
           if (idle) {
             this.idleOpen = !open;
@@ -445,9 +445,9 @@ export class AgentList {
         })
         .child(div().flex_1())
         .when(!open && !byPriority && top && top !== "idle", el => el.child(mark(t, top, true)))
-        .when(!open || idle, el => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).text_color(t.dim)));
+        .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).text_color(t.dim));
       const choices = helperChoices();
-      return [header, ...(open ? members.flatMap(({ agent: a }) => {
+      const card = [header, ...(open ? members.flatMap(({ agent: a }) => {
         const kids = helpers.get(a.address);
         const subs = this.claude?.of(a.address) ?? [];
         const forced = kids.some(k => k.status === "blocked");
@@ -457,6 +457,7 @@ export class AgentList {
         return [this.row(t, a, titles.get(a.address), members, now, byPriority, folded, forced),
           ...(folded ? [] : this.members(t, a, subs, kids, { c0: 15.5, lines: [] }, shown, listed, byPriority))];
       }) : [])];
+      return card.map((el, i) => cardSlice(t, el, i === 0, i === card.length - 1));
     });
   }
 }
