@@ -46,7 +46,8 @@ so you always see which space runs which agent.
     start that way. Each agent's own chevron still works, and a subagent that
     needs you always shows.
   - **Clock**: a flat list of agents, most urgent first. **Layers** brings the
-    tree back.
+    tree back. Each agent in the list has two lines: what it's about, then its
+    space, with the repo and branch where the space's name doesn't say them.
   - **+**: a new space.
 - `agent.next` and `agent.prev` go through the agents in the tree's order.
 

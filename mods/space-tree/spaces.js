@@ -353,6 +353,18 @@ export class SpaceList {
     });
   }
 
+  // "herdr-space-tree · spike": a space's name, then its repo and branch where the name
+  // doesn't say them (main and master go without saying, as in a space's row).
+  projectOf(id, name) {
+    const sp = spaces();
+    const at = sp.findIndex(s => s.id === id);
+    const g = at < 0 ? null : this.git[spaceLocations(sp, panes()).locations[at].key];
+    if (!g) return name;
+    const branch = g.branch ?? "detached";
+    return [...new Set([name, g.name, branch === "main" || branch === "master" ? "" : branch])]
+      .filter(Boolean).join(" \u00b7 ");
+  }
+
   menu(w) {
     openOverlay({ mod: "space-tree", kind: "popup", width: 216, height: 300, props: { menu: "space", space: w.id } });
   }

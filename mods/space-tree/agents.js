@@ -1,5 +1,5 @@
 import { div, image, svg } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions, openOverlay } from "herdr";
 import { cardHeader, cardSlice } from "./card.js";
 
@@ -64,7 +64,7 @@ export function treeLines(t, place, h, size) {
 }
 
 // Where an agent's subagents and helpers go: a level under it.
-const under = (place, last, branch, first) => ({ c0: place.c0, reach: 4, first,
+const under = (place, last, branch, first) => ({ c0: place.c0, reach: place.below ?? 4, first,
   lines: [...place.lines.slice(0, -1).concat(place.lines.length ? [last ? "" : "│"] : []), ...branch] });
 
 function age(ms) {
@@ -242,16 +242,16 @@ export class AgentList {
     const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
     const pic = appIcon(a.program, 15, t);
     const full = place === null && (byPriority || a.pinned);
-    const title = full ? a.space_name || label : detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
+    const title = detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
-    const h = place === null ? 30 : 28;
+    const h = full ? 42 : place === null ? 30 : 28;
     // Where it works, when it isn't the checkout it started in (see claude.js): the branch
     // of another worktree, or another repo and its branch (main and master go without saying).
     const away = this.claude?.elsewhere(a.address) ?? null;
     const awayText = away && (away.repo
       ? [away.repo, away.branch === "main" || away.branch === "master" ? "" : away.branch].filter(Boolean).join(" · ")
       : away.branch);
-    return h_flex().id(`agent-${a.address}`).relative().h(h).pl(place === null ? 8 : iconLeft(place, 15)).pr(8).gap(7).rounded(7).flex_none().items_center()
+    const row = h_flex().id(`agent-${a.address}`).relative().h(h).pl(place === null ? 8 : iconLeft(place, 15)).pr(8).gap(7).rounded(7).flex_none().items_center()
       .when(a.focused, el => el.bg(t.selected))
       .hover(s => s.bg(t.hover)).cursor_pointer()
       .tooltip([a.space_name, detail, machine, away && `works in ${away.path} (${away.branch})`].filter(Boolean).join(" · "))
@@ -262,34 +262,50 @@ export class AgentList {
       })
       .on_click(() => run("pane.focus", { pane: a.pane }))
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.agentMenu(a); })
-      .when(place !== null, el => el.children(treeLines(t, place, h, 15)))
-      .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
-        .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
-      .child(h_flex().flex_1().min_w(0).items_center().gap(5)
-        .child(div().min_w(0).max_w(full && detail ? 112 : 200).truncate().text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
-        .when(full && Boolean(detail), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${detail}`)))
-        .when(Boolean(away), el => el.child(h_flex().flex_initial().min_w(0).gap(3).items_center().text_size(11).text_color(t.dim)
-          .child(svg("mods/workspace-chrome/branch.svg").size(11).flex_none())
-          .child(div().min_w(0).truncate().child(awayText)))))
-      .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
-      .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
+      .when(place !== null, el => el.children(treeLines(t, place, h, 15)));
+    const icon = pic && div().id(`agent-icon-${a.address}`).flex_none().child(pic)
+      .when(members.length > 0 && !forced, el => el.on_click(toggle));
+    const name = div().min_w(0).truncate().text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground);
+    const branch = away && h_flex().flex_initial().min_w(0).gap(3).items_center().text_size(11).text_color(t.dim)
+      .child(svg("mods/workspace-chrome/branch.svg").size(11).flex_none())
+      .child(div().min_w(0).truncate().child(awayText));
+    // What follows the name: the machine, the helpers' fold, the pin or the age, the state.
+    const end = [
+      machine && div().flex_none().text_size(10).text_color(t.dim).child(machine),
+      members.length > 0 && h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
         .text_size(11.5).text_color(folded ? t[helperStatus] ?? t.dim : t.dim)
         .when(!forced, btn => btn.h(18).px(3).rounded(4).cursor_pointer()
           .hover(s => s.bg(t.hover).text_color(t.foreground))
           .on_click(toggle).tooltip(folded ? "Show helpers" : "Hide helpers"))
         .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11))
-        .when(folded, btn => btn.child(String(members.length)))))
-      .when(this.hovered === a.address, el => el.child(
-        div().id(`pin-${a.address}`).p(2).rounded(4).flex_none().text_color(t.dim).cursor_pointer()
+        .when(folded, btn => btn.child(String(members.length))),
+      this.hovered === a.address
+        ? div().id(`pin-${a.address}`).p(2).rounded(4).flex_none().text_color(t.dim).cursor_pointer()
           .hover(s => s.bg(t.hover).text_color(t.foreground))
           .tooltip(a.pinned ? "Unpin" : "Pin to the top")
           .on_click((_e, cx) => {
             cx.stop_propagation();
             this.togglePin(a, cx);
           })
-          .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
-      .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)))
-      .child(mark(t, a.status, byPriority && !a.pinned));
+          .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))
+        : div().flex_none().text_size(11.5).text_color(t.dim).child(duration),
+      mark(t, a.status, byPriority && !a.pinned),
+    ].filter(Boolean);
+    if (!full) return row
+      .when(Boolean(icon), el => el.child(icon))
+      .child(h_flex().flex_1().min_w(0).items_center().gap(5)
+        .child(name.max_w(200).child(title))
+        .when(Boolean(branch), el => el.child(branch)))
+      .children(end);
+    // Two lines: what the agent is about, then the project it is for.
+    const project = this.spaceList?.projectOf(a.space, a.space_name) ?? a.space_name;
+    return row.items_start().pt(4)
+      .when(Boolean(icon), el => el.child(h_flex().h(18).items_center().child(icon)))
+      .child(v_flex().flex_1().min_w(0)
+        .child(h_flex().h(18).items_center().gap(7).child(name.flex_1().child(title)).children(end))
+        .child(h_flex().h(16).items_center().gap(5).text_size(12).text_color(t.muted)
+          .child(div().min_w(0).truncate().font_medium().child(branch ? a.space_name : project))
+          .when(Boolean(branch), el => el.child(branch))));
   }
 
   // A Claude Code subagent: click for its thread, over the tab like Herdr's peek.
@@ -455,7 +471,7 @@ export class AgentList {
         const folded = (choices[a.address] ?? subagentsFoldedByDefault()) && !forced;
         const members = [...subs.map(() => ({ status: "working" })), ...kids];
         return [this.row(t, a, titles.get(a.address), members, now, byPriority, folded, forced),
-          ...(folded ? [] : this.members(t, a, subs, kids, { c0: 15.5, lines: [] }, shown, listed, byPriority))];
+          ...(folded ? [] : this.members(t, a, subs, kids, { c0: 15.5, lines: [], below: byPriority || a.pinned ? 20 : 4 }, shown, listed, byPriority))];
       }) : [])];
       return card.map((el, i) => cardSlice(t, el, i === 0, i === card.length - 1));
     });
