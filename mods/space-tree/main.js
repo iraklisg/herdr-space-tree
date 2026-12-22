@@ -95,7 +95,7 @@ export default class SpaceTreeView extends View {
       .when(!folded, el => el.bg(t.selected).text_color(t.foreground))
       .when(folded, el => el.text_color(t.dim))
       .hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer()
-      .tooltip(folded ? "Unfold all subagents" : "Fold all subagents")
+      .tooltip(folded ? "Show subagents" : "Hide subagents")
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { this.agents.foldAll(!folded); cx.notify(); })
       .child(svg("mods/space-tree/icons/bot.svg").size(15).flex_none());
