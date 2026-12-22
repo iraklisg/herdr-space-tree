@@ -41,8 +41,7 @@ so you always see which space runs which agent.
   worktrees too. Folded, it shows how many agents it hides and the most urgent
   state among them (needs you, done, working).
 - The header counts the agents and the ones that need you. Its buttons:
-  - **Chevrons**: fold every space at once, or unfold them all. Unfolding
-    opens the groups too. Folding leaves them as they are.
+  - **Chevrons**: fold every group and space at once, or unfold them all.
   - **Bot**: fold or unfold the subagents of every agent at once. New agents
     start that way. Each agent's own chevron still works, and a subagent that
     needs you always shows.
