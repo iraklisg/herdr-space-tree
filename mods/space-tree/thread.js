@@ -7,7 +7,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeOverlay, readTextFile, run } from "herdr";
 import { mark } from "./agents.js";
-import { ended } from "./claude.js";
+import { ended, INTERRUPTED } from "./claude.js";
 
 const POLL = 1000;
 const RESULT_MAX = 4000;
@@ -150,11 +150,14 @@ export class ThreadView {
 
   render(t) {
     const { description, type } = this.thread;
+    const last = this.entries.at(-1);
+    const stopped = this.stopped || (last?.kind === "prompt" && last.text.startsWith(INTERRUPTED));
+    const over = this.finished || stopped;
     const header = h_flex().h(42).flex_none().px(12).gap(8).items_center().border_b(1).border_color(t.border)
-      .child(mark(t, this.finished ? "idle" : "working"))
+      .child(mark(t, over ? "idle" : "working"))
       .child(div().flex_initial().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(description))
       .when(Boolean(type), el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(type)))
-      .when(this.finished, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(this.stopped ? "· stopped" : "· finished")))
+      .when(over, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(stopped ? "· stopped" : "· finished")))
       .child(div().flex_1())
       .when(Boolean(this.overlay), el => el
         .child(this.button(t, "thread-keep", "Keep as tab", null, () => this.keepAsTab()))

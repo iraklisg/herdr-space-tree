@@ -24,6 +24,24 @@ const CWD = /(?<!\\)"cwd":"((?:[^"\\]|\\.)*)"/g;
 const BRANCH_AGAIN = 10000;
 // A subagent has ended when it finished or you stopped it (Esc, or stopping its task).
 export const ended = meta => Boolean(meta?.finished || meta?.stoppedByUser);
+// One its parent stopped (TaskStop) is marked neither way: only its thread says so, by
+// ending on this note. It can be resumed, so that's asked again each time.
+export const INTERRUPTED = "[Request interrupted by user";
+
+// Whether a thread's latest message is that note.
+async function interrupted(file) {
+  const got = await exec("tail", ["-c", String(TAILS[0]), file]);
+  if (got.code !== 0) return false;
+  for (const line of got.stdout.split("\n").reverse()) {
+    let entry;
+    try { entry = JSON.parse(line); } catch { continue; }
+    if (entry.type !== "user" && entry.type !== "assistant") continue;
+    const content = entry.message?.content;
+    const text = typeof content === "string" ? content : content?.[0]?.text;
+    return entry.type === "user" && Boolean(text?.startsWith(INTERRUPTED));
+  }
+  return false;
+}
 
 async function readJson(path) {
   try {
@@ -116,11 +134,13 @@ export class ClaudeSubagents {
       const meta = await readJson(path);
       if (!meta) continue;
       if (ended(meta)) { this.done.add(path); continue; }
+      const file = `${dir}/agent-${m[1]}.jsonl`;
+      if (await interrupted(file)) continue;
       running.push({
         id: m[1],
         description: meta.description || meta.agentType || "Subagent",
         type: meta.agentType ?? null,
-        file: `${dir}/agent-${m[1]}.jsonl`,
+        file,
         meta: path,
       });
     }
