@@ -30,7 +30,10 @@ export default class SpaceTreeView extends View {
     this.agents = new AgentList(cx, this.persist);
     this.agents.priority = true; // the flat view; the tree draws its own groups
     this.agents.spaceList = this.spaces; // for each agent's repo and branch
-    if (this.persist) this.agents.claude = new ClaudeSubagents(cx);
+    if (this.persist) {
+      this.agents.claude = new ClaudeSubagents(cx);
+      cx.timer.every(300, cx => this.agents.takeStopRequest(cx));
+    }
     this.tree = new SpaceTree(this.spaces, this.agents, this.persist);
     this.scroll = ScrollHandle.new();
     this.view = localStorage.getItem("tree.view") === "priority" ? "priority" : "tree";

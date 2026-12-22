@@ -1,7 +1,8 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions, openOverlay } from "herdr";
+import { agents, terminals, panes, focused, spaces, hc, run, shared, setShared, setAgentOrder, window, layoutOptions, openOverlay } from "herdr";
 import { cardHeader, cardSlice } from "./card.js";
+import { STOP_REQUEST, stopSubagent } from "./stop.js";
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 export const urgency = status => rank[status] ?? 0;
@@ -231,6 +232,29 @@ export class AgentList {
     openOverlay({ mod: "space-tree", kind: "popup", width: 216, height: 41, props: { menu: "agent", address: a.address, pane: a.pane } });
   }
 
+  subagentMenu(key, address, name) {
+    openOverlay({ mod: "space-tree", kind: "popup", width: 216, height: 41, props: { menu: "agent", address, sub: { key, name } } });
+  }
+
+  stop(key, address, name, cx) {
+    this.stopping = key;
+    cx.notify();
+    cx.spawn(async cx => {
+      try { await stopSubagent(address, name); }
+      finally { this.stopping = null; cx.notify(); }
+    });
+  }
+
+  // The menu can't do the typing itself: it closes, and its script with it. It leaves the
+  // request in shared state for the sidebar, which stays.
+  takeStopRequest(cx) {
+    const request = shared(STOP_REQUEST);
+    if (!request) return;
+    setShared(STOP_REQUEST, null);
+    // An old one is from a sidebar that wasn't there to take it.
+    if (Date.now() - request.at < 5000) this.stop(request.key, request.address, request.name, cx);
+  }
+
   // `place` puts the row in the space tree (see treeLines): its space goes without saying there.
   row(t, a, { label, detail }, members, now, byPriority, folded, forced, place = null) {
     const toggle = (_e, cx) => {
@@ -311,17 +335,19 @@ export class AgentList {
   // A Claude Code subagent: click for its thread, over the tab like Herdr's peek.
   subagentRow(t, a, sub, place) {
     const pic = appIcon(a.program, 14, t);
-    const thread = { file: sub.file, meta: sub.meta, description: sub.description, type: sub.type };
+    const thread = { file: sub.file, meta: sub.meta, description: sub.description, type: sub.type, address: a.address };
+    const key = `${a.address}/${sub.id}`;
     return h_flex().id(`subagent-${a.address}-${sub.id}`).relative().h(26).pl(iconLeft(place, 14)).pr(8).rounded(7).flex_none().items_center()
       .hover(s => s.bg(t.hover)).cursor_pointer()
       .tooltip(sub.type ? `${sub.description} · ${sub.type}` : sub.description)
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.subagentMenu(key, a.address, sub.description); })
       .on_click(() => openOverlay({ mod: "space-tree", kind: "dialog", width: 0.7, height: 0.85, props: { thread } }))
       .children(treeLines(t, place, 26, 14))
       .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
       .child(h_flex().flex_1().min_w(0).gap(5).items_center()
         .child(div().flex_initial().min_w(0).truncate().text_color(t.muted).child(sub.description))
         .when(Boolean(sub.type) && sub.type !== sub.description, el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(sub.type))))
-      .child(mark(t, "working"));
+      .child(this.stopping === key ? div().flex_none().text_size(11).text_color(t.dim).child("Stopping…") : mark(t, "working"));
   }
 
   subRow(t, parent, { terminal: k, status }, place, shown, listed, byPriority) {
@@ -329,6 +355,7 @@ export class AgentList {
     return h_flex().id(`helper-${parent}-${k.address}`).relative().h(26).pl(iconLeft(place, 14)).pr(8).rounded(7).flex_none().items_center()
       .when(k.address === shown, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
       .on_click(() => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.agentMenu({ address: k.address }); })
       .children(treeLines(t, place, 26, 14))
       .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
       .child(div().flex_1().min_w(0).truncate().text_color(k.address === shown ? t.foreground : t.muted).child(k.name || k.template || k.program?.name || k.address))

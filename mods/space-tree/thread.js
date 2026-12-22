@@ -7,6 +7,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeOverlay, readTextFile, run } from "herdr";
 import { mark } from "./agents.js";
+import { stopSubagent } from "./stop.js";
 import { ended, INTERRUPTED } from "./claude.js";
 
 const POLL = 1000;
@@ -113,15 +114,32 @@ export class ThreadView {
     }
   }
 
+  stop(cx) {
+    if (this.stopping) return;
+    if (!this.armed) {
+      this.armed = true;
+      cx.timer.after(4000, cx => { this.armed = false; cx.notify(); });
+      cx.notify();
+      return;
+    }
+    this.armed = false;
+    this.stopping = true;
+    cx.notify();
+    cx.spawn(async cx => {
+      try { await stopSubagent(this.thread.address, this.thread.description); }
+      finally { this.stopping = false; cx.notify(); }
+    });
+  }
+
   keepAsTab() {
     run("tab.new", { name: oneLine(this.thread.description, 40), mod: "space-tree", props: { thread: this.thread } });
     if (this.overlay) closeOverlay(this.overlay);
   }
 
-  button(t, id, label, glyph, action) {
+  button(t, id, label, glyph, action, hover = s => s.bg(t.hover).text_color(t.foreground)) {
     return h_flex().id(id).h(26).px(8).gap(6).flex_none().items_center().rounded(6)
       .text_size(12).text_color(t.muted).cursor_pointer()
-      .hover(s => s.bg(t.hover).text_color(t.foreground))
+      .hover(hover)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(action)
       .when(Boolean(glyph), el => el.child(svg(`mods/workspace-chrome/${glyph}.svg`).size(13)))
@@ -159,6 +177,11 @@ export class ThreadView {
       .when(Boolean(type), el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(type)))
       .when(over, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(stopped ? "· stopped" : "· finished")))
       .child(div().flex_1())
+      // Stops it on a second click. Threads kept from before don't know their terminal.
+      .when(!over && Boolean(this.thread.address), el => el.child(
+        this.button(t, "thread-stop", this.stopping ? "Stopping…" : this.armed ? "Are you sure?" : "Stop", null, (_e, cx) => this.stop(cx),
+          s => s.bg(t.blocked).text_color(t.background))
+          .when(Boolean(this.armed), b => b.text_color(t.blocked))))
       .when(Boolean(this.overlay), el => el
         .child(this.button(t, "thread-keep", "Keep as tab", null, () => this.keepAsTab()))
         .child(this.button(t, "thread-close", null, "x", () => closeOverlay(this.overlay)).tooltip("Close (Esc)")));

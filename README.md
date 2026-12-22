@@ -40,6 +40,10 @@ so you always see which space runs which agent.
 - The chevron at the end of a space folds it. A folded repo space hides its
   worktrees too. Folded, it shows how many agents it hides and the most urgent
   state among them (needs you, done, working).
+- Right-click a Claude Code subagent and pick **Stop subagent**. Its thread has
+  a **Stop** button too, which asks before it does. Claude Code has no API for this, so the
+  mod types `/tasks` into the agent's terminal and picks the subagent by name.
+  It needs an empty prompt, and says why when it can't.
 - The header counts the agents and the ones that need you. Its buttons:
   - **Chevrons**: fold every group and space at once, or unfold them all.
   - **Bot**: fold or unfold the subagents of every agent at once. New agents

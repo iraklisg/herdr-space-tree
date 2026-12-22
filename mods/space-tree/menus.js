@@ -3,6 +3,7 @@ import { h_flex, v_flex, ScrollHandle, InputState, Input } from "gpui-base";
 import { closeOverlay, exec, keys, machines, openOverlay, panes, props, run, setShared, shared, spaces, window } from "herdr";
 import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place } from "./spaces.js";
 import { foldAllGroups, groupOf, groupsOn, joinGroup, newGroup, readGroups, renameGroup, ungroup } from "./groups.js";
+import { STOP_REQUEST } from "./stop.js";
 
 export function formatShortcut(keys, mac) {
   const labels = mac
@@ -178,7 +179,11 @@ export class SidebarMenu {
   }
 
   agentItems() {
-    const { address, pane } = this.options;
+    const { address, pane, sub } = this.options;
+    if (sub) return [{ label: "Stop subagent", icon: "x", action: () => {
+      setShared(STOP_REQUEST, { key: sub.key, address, name: sub.name, at: Date.now() });
+      closeOverlay(props().overlay);
+    } }];
     return [{ label: "Close agent", icon: "x", action: () => {
       closeOverlay(props().overlay);
       if (pane) run("pane.close", { pane });
